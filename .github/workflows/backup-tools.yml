@@ -1,0 +1,42 @@
+name: backup-tools
+# Builds ghcr.io/steficzko/backup-tools. Weekly rebuild picks up Alpine package fixes; each
+# build gets a date tag, so a new digest is visible to Renovate in the homelab repo.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["backup-tools/**", ".github/workflows/backup-tools.yml"]
+  schedule:
+    - cron: "17 4 * * 1"
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/steficzko/backup-tools
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/login-action@v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build, smoke-test every tool the Jobs call, push
+        run: |
+          TAG="${IMAGE}:$(date -u +%Y%m%d)"
+          docker build --pull --label org.opencontainers.image.source=https://github.com/${{ github.repository }} -t "$TAG" backup-tools
+          docker run --rm --user 1000:1000 -e MC_CONFIG_DIR=/tmp/.mc "$TAG" bash -euo pipefail -c '
+            kubectl version --client; mc --version | head -1; jq --version; curl --version | head -1
+            sqlite3 --version; tar --version | head -1; gzip --version | head -1; grep --version | head -1
+            date -d "2026-12-24T03:00:00Z" +%s; timeout 1 true; find /usr/local/bin -name mc; stat -c %s /usr/local/bin/mc
+            echo "{\"a\":1}" | jq -e .a; echo ok > /tmp/f && tar czf /tmp/t.tgz -C /tmp f && gzip -t /tmp/t.tgz
+            sqlite3 /tmp/d.db "create table t(x); insert into t values(1);" && sqlite3 /tmp/d.db ".backup /tmp/b.db"'
+          docker push "$TAG"
+          docker tag "$TAG" "${IMAGE}:latest" && docker push "${IMAGE}:latest"
+          docker inspect --format '{{index .RepoDigests 0}}' "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
