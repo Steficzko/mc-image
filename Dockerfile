@@ -1,8 +1,8 @@
 # The static MinIO client, so backup Jobs never download it at run time.
 # minio/mc was archived upstream in Nov 2025 (last release 2025-08-13, Go 1.24.6), so we build its final
-# commit from source on a current Go with the CVE-flagged modules bumped (homelab SEC-56).
+# commit from source on current Go (1.26) with the CVE-flagged modules bumped (homelab SEC-56).
 # busybox gives the init container `cp` + `sha256sum`; the Alpine-based dump containers run /tools/mc.
-FROM golang:1.25-alpine AS build
+FROM golang:1.26-alpine AS build
 ARG MC_COMMIT=77f82e18b5
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 RUN apk add --no-cache git
